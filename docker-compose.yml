@@ -1,0 +1,49 @@
+services:
+  spark1:
+    image: jupyter/all-spark-notebook:x86_64-ubuntu-22.04
+    container_name: spark-de-container
+    
+    # ADD THIS LINE TO LOAD THE .env FILE
+    env_file:
+      - ./.env
+      
+    ports:
+      # Jupyter Lab
+      - "8888:8888"
+      # Spark Master Web UI
+      - "8080:8080"
+      # Spark Application Web UI
+      - "4040:4040"
+    volumes:
+      - .:/home/jovyan/work
+    command: start.sh jupyter lab --NotebookApp.token='' --NotebookApp.password=''
+    depends_on:
+      - mysql1
+    networks:
+      - data-engineering-net
+
+  mysql1:
+    image: mysql:8.0
+    container_name: mysql-db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: olist_db
+      MYSQL_USER: test
+      MYSQL_PASSWORD: test
+    ports:
+      # Map host port 3306 to container port 3306
+      # Change the host port (left side) if it conflicts with a local MySQL instance
+      - "3308:3306"
+    volumes:
+      # Persist database data
+      - mysql-data:/var/lib/mysql
+    networks:
+      - data-engineering-net
+
+networks:
+  data-engineering-net:
+    name: data-engineering-net
+
+volumes:
+  mysql-data:
