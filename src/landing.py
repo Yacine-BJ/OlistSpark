@@ -2,7 +2,7 @@ from pyspark.sql import SparkSession
 from pyspark.sql.types import StructType, StructField, StringType, IntegerType, TimestampType, FloatType
 import pyspark.sql.functions as F
 
-MYSQL_URL = "jdbc:mysql://mysql:3308/olist_db" 
+MYSQL_URL = "jdbc:mysql://mysql1:3306/olist_db" 
 MYSQL_PROPERTIES = {
     "user": "test",
     "password": "test",
@@ -13,7 +13,7 @@ MYSQL_PROPERTIES = {
 ## this function defines the schema for each table in the dataset
 def define_schema():
     # Define schemas for each table
-    orderItemsSchema = F.StructType([
+    orderItemsSchema = StructType([
         StructField("order_id", StringType(), True),
         StructField("order_item_id", IntegerType(), True),
         StructField("product_id", StringType(), True),
@@ -22,7 +22,7 @@ def define_schema():
         StructField("price", FloatType(), True),
         StructField("freight_value", FloatType(), True)])
 
-    orderPaymentsSchema = F.StructType([
+    orderPaymentsSchema = StructType([
         StructField("order_id", StringType(), True),
         StructField("payment_sequential", IntegerType(), True),
         StructField("payment_type", StringType(), True),
@@ -30,7 +30,7 @@ def define_schema():
         StructField("payment_value", FloatType(), True)
     ])
 
-    ordersSchema = F.StructType([ 
+    ordersSchema = StructType([ 
         StructField("order_id", StringType(), True),
         StructField("customer_id", StringType(), True),
         StructField("order_status", StringType(), True),
@@ -41,7 +41,7 @@ def define_schema():
         StructField("order_estimated_delivery_date", TimestampType(), True)
     ])
 
-    productSchema = F.StructType([ 
+    productSchema = StructType([ 
         StructField("product_id", StringType(), True),
         StructField("product_category_name", StringType(), True),
         StructField("product_name_lenght", IntegerType(), True),
@@ -53,19 +53,19 @@ def define_schema():
         StructField("product_width_cm", FloatType(), True)
     ])
 
-    productCategorySchema = F.StructType([ 
+    productCategorySchema = StructType([ 
         StructField("product_category_name", StringType(), True),
         StructField("product_category_name_english", StringType(), True)
     ])
 
-    sellerSchema = F.StructType([ 
+    sellerSchema = StructType([ 
         StructField("seller_id", StringType(), True),
         StructField("seller_zip_code_prefix", IntegerType(), True),
         StructField("seller_city", StringType(), True),
         StructField("seller_state", StringType(), True)
     ])
 
-    customerSchema = F.StructType([ 
+    customerSchema = StructType([ 
         StructField("customer_id", StringType(), True),
         StructField("customer_unique_id", StringType(), True),
         StructField("customer_zip_code_prefix", IntegerType(), True),
@@ -73,7 +73,7 @@ def define_schema():
         StructField("customer_state", StringType(), True)
     ])
 
-    geolocationSchema = F.StructType([ 
+    geolocationSchema = StructType([ 
         StructField("geolocation_zip_code_prefix", IntegerType(), True),
         StructField("geolocation_lat", FloatType(), True),
         StructField("geolocation_lng", FloatType(), True),
@@ -117,8 +117,8 @@ def replace_values(df1, df2):
     df_final = df_cleaned.withColumnRenamed("index", "product_category_id")
     return df_final
 
-from pyspark.sql import functions as F
 
+# this function Merge customers_df and sellers_df with geolocations_df
 def join_data_cleaner(df_customer, df_seller, df_geo):
     # Rename columns to have a consistent join key
     df_geo_renamed = df_geo.withColumnRenamed("geolocation_zip_code_prefix", "zip_code_prefix")
@@ -133,22 +133,9 @@ def join_data_cleaner(df_customer, df_seller, df_geo):
 
     return (customer_final, seller_final)
 
-# def ensure_table_exists(spark):
-#     """Vérifie que la table MySQL existe"""
-#     try:
-#         spark.read \
-#             .format("jdbc") \
-#             .option("url", MYSQL_URL) \
-#             .option("dbtable", "stock_moving_averages") \
-#             .option("user", MYSQL_PROPERTIES["user"]) \
-#             .option("password", MYSQL_PROPERTIES["password"]) \
-#             .load() \
-#             .limit(1) \
-#             .collect()
-#     except Exception as e:
-#         print(f"Table might not exist, attempting to create: {str(e)}")
 
-def extract(spark, path, schema):
+
+def extract(spark, schema):
     schema = define_schema()
     dataframes = read_data(spark, *schema)
     return dataframes
@@ -158,32 +145,54 @@ def transform(dataframes):
     productCategory_df = add_index_column(productCategory_df)
     products_df = replace_values(products_df, productCategory_df)
     customers_df, sellers_df = join_data_cleaner(customers_df, sellers_df, geolocations_df)
-    return (customers_df, geolocations_df, orderItems_df, orderPayments_df, orders_df, products_df, sellers_df, productCategory_df)
+    return (customers_df, orderItems_df, orderPayments_df, orders_df, products_df, sellers_df, productCategory_df)
 
-def load(customers_df, geolocations_df, orderItems_df, orderPayments_df, orders_df, products_df, sellers_df, productCategory_df):
-    # Save transformed data to Parquet files
-    customers_df.write.mode("overwrite").parquet("/home/jovyan/work/data/landing/customers")
-    geolocations_df.write.mode("overwrite").parquet("/home/jovyan/work/data/landing/geolocations")
-    orderItems_df.write.mode("overwrite").parquet("/home/jovyan/work/data/landing/order_items")
-    orderPayments_df.write.mode("overwrite").parquet("/home/jovyan/work/data/landing/order_payments")
-    orders_df.write.mode("overwrite").parquet("/home/jovyan/work/data/landing/orders")
-    products_df.write.mode("overwrite").parquet("/home/jovyan/work/data/landing/products")
-    sellers_df.write.mode("overwrite").parquet("/home/jovyan/work/data/landing/sellers")
-    productCategory_df.write.mode("overwrite").parquet("/home/jovyan/work/data/landing/product_category")
+def load(df, table_name):
+    """
+    Writes a DataFrame to a MySQL table using overwrite mode.
+    This makes the ETL job idempotent (re-runnable).
+    """
+    print(f"Attempting to write DataFrame to MySQL table: {table_name}...")
+    try:
+        df.write \
+          .format("jdbc") \
+          .option("url", MYSQL_URL) \
+          .option("dbtable", table_name) \
+          .option("user", MYSQL_PROPERTIES["user"]) \
+          .option("password", MYSQL_PROPERTIES["password"]) \
+          .option("driver", MYSQL_PROPERTIES["driver"]) \
+          .mode("overwrite") \
+          .save()
+        print(f"Successfully wrote to table: {table_name}")
+    except Exception as e:
+        print(f"ERROR: Failed to write to table {table_name}. Error: {str(e)}")
 
 
 
 def main():
     spark = SparkSession.builder \
     .appName("MySQL Connection") \
+    .config("spark.jars.packages", "mysql:mysql-connector-java:8.0.30") \
     .getOrCreate()
-    # .config("spark.jars.packages", "mysql:mysql-connector-java:8.0.30") \
     
-    dataframes = extract(spark, None, None)
-    customers_df, geolocations_df, orderItems_df, orderPayments_df, orders_df, products_df, sellers_df, productCategory_df = transform(dataframes)
-    customers_df.show(5)
-    sellers_df.show(5)
-    # Stop the Spark session
+    
+    dataframes = extract(spark, None)
+    customers_df, orderItems_df, orderPayments_df, orders_df, products_df, sellers_df, productCategory_df = transform(dataframes)
+    tables_to_write = {
+        "dim_customer": customers_df,
+        "dim_seller": sellers_df,
+        "dim_product_category": productCategory_df,
+        "dim_product": products_df,
+        "fact_orders": orders_df,
+        "fact_order_items": orderItems_df,
+        "fact_order_payments": orderPayments_df
+    }
+    print("Starting to load data warehouse tables into MySQL.")
+    for table_name, df in tables_to_write.items():
+        load(df, table_name)
+        print(f"Finished loading table: {table_name}")
+    print("All tables have been processed.")
+    
     spark.stop()
     
 
