@@ -1,61 +1,57 @@
-## ETL Pipeline with PySpark and MySQL
+# Olist Spark ETL
 
-This project implements an end-to-end ETL (Extract, Transform, Load) pipeline using Apache Spark for distributed data processing and MySQL as the target data warehouse. It is based on the Brazilian E-Commerce Public Dataset (Olist) and demonstrates how to build a structured data warehouse using a star schema model.
+<img src="docs/assets/banner.svg" alt="Olist Spark ETL: raw e-commerce CSV files to a MySQL star schema" width="100%">
 
-## Project Overview
+A PySpark pipeline that turns the public Olist dataset of Brazilian e-commerce orders into a star schema in MySQL, ready for reporting.
 
-The pipeline reads raw CSV data, applies schema definitions, performs data cleaning and transformations, and loads the processed data into MySQL. The resulting data warehouse can support analytical queries for business intelligence and reporting.
+## How it works
 
-## Features
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+  <img src="docs/assets/architecture-light.svg" alt="CSV files are extracted, transformed and loaded into MySQL" width="100%">
+</picture>
 
-Schema Definition: Explicit schema definitions for each dataset to ensure consistent data ingestion.
+- **Extract:** reads eight CSV files with an explicit schema for each one.
+- **Transform:** gives product categories a numeric key, adds locations to customers and sellers, and builds the dimension and fact tables.
+- **Load:** writes each table to MySQL over JDBC in overwrite mode, so the job can be run again.
 
-Data Extraction: Reading raw CSV files into Spark DataFrames with enforced schemas.
+## Data model
 
-# Data Transformation:
+| Table | Type | Content |
+|---|---|---|
+| `fact_orders` | Fact | Status and dates of each order |
+| `fact_order_items` | Fact | Products, sellers, prices and freight |
+| `fact_order_payments` | Fact | Payment type, instalments and value |
+| `dim_customer` | Dimension | City, state and coordinates |
+| `dim_seller` | Dimension | City, state and coordinates |
+| `dim_product` | Dimension | Category key, size and weight |
+| `dim_product_category` | Dimension | Category names in Portuguese and English |
 
-Normalization of product categories with surrogate keys.
+The source files hold 99,441 orders, 112,650 order items and 32,951 products. They support questions on sales by category or region, payment methods and delivery times.
 
-Enrichment of customer and seller tables with geolocation data.
+## Quick start
 
-Construction of dimension and fact tables following a star schema approach.
+You need Docker and Make.
 
-Data Loading: Writing transformed data to MySQL tables through JDBC, using overwrite mode for idempotent runs.
+```bash
+docker compose up -d
+make pypi-landing
+```
 
-Error Handling: Basic exception handling and informative messages during the load process.
+This starts Spark and MySQL, then runs `src/landing.py`, which does the whole extract, transform and load. MySQL is available on `localhost:3308`.
 
-## Data Model
+## Project layout
 
-The pipeline creates the following tables in MySQL:
+```text
+data/                Olist CSV files
+notebooks/EDA.ipynb  data exploration
+src/landing.py       the ETL job
+src/staging.py       placeholder for a staging layer
+docker-compose.yml   Spark and MySQL
+```
 
-Dimension tables: dim_customer, dim_seller, dim_product, dim_product_category
+## Limits
 
-Fact tables: fact_orders, fact_order_items, fact_order_payments
-
-## Workflow
-
-Extract: Read raw CSV data into Spark DataFrames.
-
-Transform: Apply schema validation, data cleaning, and star schema modeling.
-
-Load: Persist the final DataFrames into MySQL tables.
-
-## Technology Stack
-
-Apache Spark (PySpark) for distributed data processing
-
-Python for pipeline orchestration
-
-MySQL for data warehouse storage
-
-JDBC Connector for database integration
-
-## Use Cases
-
-The resulting data warehouse can be used for:
-
-Sales analysis by product category, customer region, and seller region
-
-Analysis of payment methods and installment patterns
-
-Monitoring order fulfillment and delivery performance
+- The geolocation file has many rows per postcode. The join keeps them all, so `dim_customer` and `dim_seller` contain repeated customers and sellers. Averaging the coordinates per postcode before the join would fix this.
+- The review file is included but not loaded yet.
+- The passwords in the Compose file are for local use only.
