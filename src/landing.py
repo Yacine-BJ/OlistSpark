@@ -121,7 +121,11 @@ def replace_values(df1, df2):
 # this function Merge customers_df and sellers_df with geolocations_df
 def join_data_cleaner(df_customer, df_seller, df_geo):
     # Rename columns to have a consistent join key
-    df_geo_renamed = df_geo.withColumnRenamed("geolocation_zip_code_prefix", "zip_code_prefix")
+    # One row per zip code prefix, so the joins below keep one row per customer and seller
+    df_geo_renamed = df_geo.groupBy(F.col("geolocation_zip_code_prefix").alias("zip_code_prefix")).agg(
+        F.avg("geolocation_lat").alias("geolocation_lat"),
+        F.avg("geolocation_lng").alias("geolocation_lng")
+    )
     df_customer_renamed = df_customer.withColumnRenamed("customer_zip_code_prefix", "zip_code_prefix")
     df_seller_renamed = df_seller.withColumnRenamed("seller_zip_code_prefix", "zip_code_prefix")
 
