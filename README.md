@@ -12,7 +12,7 @@ A PySpark pipeline that turns the public Olist dataset of Brazilian e-commerce o
 </picture>
 
 - **Extract:** reads eight CSV files with an explicit schema for each one.
-- **Transform:** gives product categories a numeric key, adds locations to customers and sellers, and builds the dimension and fact tables.
+- **Transform:** gives product categories a numeric key, adds the average coordinates of each postcode to customers and sellers, and builds the dimension and fact tables.
 - **Load:** writes each table to MySQL over JDBC in overwrite mode, so the job can be run again.
 
 ## Data model
@@ -52,6 +52,5 @@ docker-compose.yml   Spark and MySQL
 
 ## Limits
 
-- The geolocation file has many rows per postcode. The join keeps them all, so `dim_customer` and `dim_seller` contain repeated customers and sellers. Averaging the coordinates per postcode before the join would fix this.
 - The review file is included but not loaded yet.
 - The passwords in the Compose file are for local use only.
